@@ -1,0 +1,36 @@
+# Environment and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+!.env.template
+!**/.env.template
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node / Vue
+node_modules/
+dist/
+.vite/
+
+# Local app data
+backend/data/
+data/
+.codex/
+
+# Test and automation artifacts
+test-results/
+playwright-report/
+.firecrawl/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

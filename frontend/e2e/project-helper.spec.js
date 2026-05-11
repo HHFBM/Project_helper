@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test'
+
+test('analyzes a GitHub repo, renders report, streams QA, handles cache and errors', async ({ page }) => {
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { name: '项目学习助手' })).toBeVisible()
+  await expect(page.getByTestId('report-reader')).toContainText('等待分析')
+
+  await page.getByTestId('repo-input').fill('https://github.com/octocat/Hello-World')
+  await page.locator('input[type="checkbox"]').check()
+  await page.getByTestId('analyze-button').click()
+
+  await expect(page.getByTestId('status-pill')).toContainText('已缓存', { timeout: 90_000 })
+  await expect(page.getByTestId('report-reader')).toContainText('源码学习报告')
+  await expect(page.getByTestId('report-reader')).toContainText('README')
+
+  await page.getByTestId('chat-tab').click()
+  await page.getByTestId('question-input').fill('这个项目有哪些文件？')
+  await page.getByTestId('ask-button').click()
+  await expect(page.getByTestId('answer-reader')).toContainText('README', { timeout: 30_000 })
+
+  await page.getByTestId('reset-button').click()
+  await expect(page.getByTestId('report-reader')).toContainText('等待分析')
+
+  await page.getByTestId('repo-input').fill('https://example.com/not-github')
+  await page.getByTestId('analyze-button').click()
+  await expect(page.getByText('只支持 github.com 仓库地址')).toBeVisible()
+
+  await page.getByTestId('repo-input').fill('https://github.com/octocat/Hello-World')
+  await page.getByTestId('analyze-button').click()
+  await expect(page.getByTestId('status-pill')).toContainText('已缓存', { timeout: 20_000 })
+})
