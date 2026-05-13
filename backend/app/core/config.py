@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     deepseek_api_key: str | None = None
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-v4-pro"
+    deepseek_thinking: str = "disabled"
     llm_timeout_seconds: float = 45
     max_scan_files: int = 260
     max_file_chars: int = 12000

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from app.services.analyzer import SourceAnalyzer
 from app.core.config import Settings
-from app.services.llm import has_llm
+from app.services.llm import deepseek_extra_body, has_llm, make_chat_model
 from app.services.progress import progress_hub
 from app.services.project_service import ProjectService
 from app.services.qa_agent import local_answer
@@ -40,6 +40,18 @@ def test_source_analyzer_reads_common_extensionless_text_files(tmp_path: Path):
 
     assert "README" in profile.important_files
     assert any(item["path"] == "README" for item in profile.snippets)
+
+
+def test_fallback_report_includes_mermaid_flowchart(tmp_path: Path):
+    (tmp_path / "README.md").write_text("# Demo", encoding="utf-8")
+    analyzer = SourceAnalyzer(tmp_path)
+    profile = analyzer.profile()
+
+    report = analyzer.fallback_report("https://github.com/owner/repo.git", profile)
+
+    assert "## 7. 项目阅读流程图" in report
+    assert "```mermaid" in report
+    assert "flowchart TD" in report
 
 
 def test_storage_caches_project_report(tmp_path: Path):
@@ -122,3 +134,24 @@ def test_empty_llm_key_disables_remote_model(tmp_path: Path):
     )
 
     assert not has_llm(settings)
+
+
+def test_deepseek_thinking_is_disabled_for_langchain_compatibility(tmp_path: Path):
+    settings = Settings(
+        data_dir=tmp_path,
+        db_path=tmp_path / "project-helper.db",
+        repos_dir=tmp_path / "repos",
+        deepseek_api_key="sk-test",
+    )
+
+    assert deepseek_extra_body(settings) == {"thinking": {"type": "disabled"}}
+    assert make_chat_model(settings)._default_params["extra_body"] == {"thinking": {"type": "disabled"}}
+
+
+def test_local_answer_does_not_claim_missing_key_when_agent_fallback(tmp_path: Path):
+    (tmp_path / "README.md").write_text("# Demo", encoding="utf-8")
+
+    answer = local_answer(tmp_path, "有哪些文件？", api_configured=True)
+
+    assert "没有可用的 DeepSeek API Key" not in answer
+    assert "AI Agent 暂不可用" in answer

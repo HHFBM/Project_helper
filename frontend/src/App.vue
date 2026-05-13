@@ -1,6 +1,6 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
-import { Bot, BrainCircuit, CheckCircle2, Code2, GitBranch, Loader2, Play, RefreshCw, Search, Send, Sparkles } from 'lucide-vue-next'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Bot, BrainCircuit, CheckCircle2, Code2, FileDown, GitBranch, Loader2, Play, RefreshCw, Search, Send, Sparkles } from 'lucide-vue-next'
 import { marked } from 'marked'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
@@ -25,6 +25,7 @@ const question = ref('')
 const answer = ref('')
 const asking = ref(false)
 const activeTab = ref('report')
+let mermaidApi = null
 
 hljs.registerLanguage('bash', bash)
 hljs.registerLanguage('css', css)
@@ -42,7 +43,11 @@ hljs.registerLanguage('html', xml)
 
 const renderer = new marked.Renderer()
 renderer.code = ({ text, lang }) => {
-  const language = hljs.getLanguage(lang) ? lang : ''
+  const blockLanguage = String(lang || '').trim().toLowerCase()
+  if (blockLanguage === 'mermaid') {
+    return `<div class="mermaid" data-testid="mermaid-diagram">${escapeHtml(text)}</div>`
+  }
+  const language = hljs.getLanguage(blockLanguage) ? blockLanguage : ''
   const highlighted = language ? hljs.highlight(text, { language }).value : escapeHtml(text)
   const className = language || 'plaintext'
   return `<pre><code class="hljs language-${className}">${highlighted}</code></pre>`
@@ -61,6 +66,41 @@ marked.use({ renderer })
 const renderedReport = computed(() => marked(report.value || placeholderReport()))
 const renderedAnswer = computed(() => marked(answer.value || ''))
 const canAnalyze = computed(() => repoUrl.value.trim().startsWith('http') && status.value !== 'running')
+const canExportReport = computed(() => status.value === 'done' && Boolean(report.value))
+
+watch([report, activeTab], async () => {
+  if (activeTab.value === 'report') {
+    await renderMermaidDiagrams()
+  }
+})
+
+async function renderMermaidDiagrams() {
+  await nextTick()
+  const hasMermaid = document.querySelector('.markdown-body .mermaid')
+  if (!hasMermaid) return
+  const mermaid = await getMermaid()
+  await mermaid.run({
+    querySelector: '.markdown-body .mermaid',
+    suppressErrors: true
+  })
+}
+
+async function getMermaid() {
+  if (!mermaidApi) {
+    const module = await import('mermaid')
+    mermaidApi = module.default
+    mermaidApi.initialize({
+      startOnLoad: false,
+      theme: 'dark',
+      securityLevel: 'strict',
+      flowchart: {
+        htmlLabels: true,
+        curve: 'basis'
+      }
+    })
+  }
+  return mermaidApi
+}
 
 function placeholderReport() {
   return `# 等待分析
@@ -172,6 +212,31 @@ function finishAnalysis(markdown) {
   }
 }
 
+function exportReport() {
+  if (!canExportReport.value) return
+  const fileName = `${reportFileBaseName()}.md`
+  const blob = new Blob([report.value], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+function reportFileBaseName() {
+  try {
+    const path = new URL(repoUrl.value).pathname.replace(/\.git$/, '')
+    const parts = path.split('/').filter(Boolean)
+    if (parts.length >= 2) return `${parts[0]}-${parts[1]}-source-report`
+  } catch {
+    // Fall through to generic file name.
+  }
+  return 'project-helper-report'
+}
+
 async function askQuestion() {
   if (!projectId.value || !question.value.trim() || asking.value) return
   asking.value = true
@@ -281,9 +346,15 @@ function resetWorkspace() {
         </div>
       </header>
 
-      <div class="tab-row">
-        <button data-testid="report-tab" :class="{ active: activeTab === 'report' }" @click="activeTab = 'report'"><Code2 :size="16" /> 分析报告</button>
-        <button data-testid="chat-tab" :class="{ active: activeTab === 'chat' }" @click="activeTab = 'chat'"><Bot :size="16" /> 源码问答</button>
+      <div class="action-row">
+        <div class="tab-row">
+          <button data-testid="report-tab" :class="{ active: activeTab === 'report' }" @click="activeTab = 'report'"><Code2 :size="16" /> 分析报告</button>
+          <button data-testid="chat-tab" :class="{ active: activeTab === 'chat' }" @click="activeTab = 'chat'"><Bot :size="16" /> 源码问答</button>
+        </div>
+        <button class="export-button" data-testid="export-report-button" :disabled="!canExportReport" @click="exportReport">
+          <FileDown :size="16" />
+          <span>导出 Markdown</span>
+        </button>
       </div>
 
       <div v-show="activeTab === 'report'" data-testid="report-reader" class="reader markdown-body" v-html="renderedReport"></div>

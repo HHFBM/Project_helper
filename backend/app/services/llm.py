@@ -3,6 +3,13 @@ from __future__ import annotations
 from app.core.config import Settings
 
 
+def deepseek_extra_body(settings: Settings) -> dict[str, dict[str, str]]:
+    thinking = settings.deepseek_thinking.strip().lower()
+    if thinking not in {"enabled", "disabled"}:
+        thinking = "disabled"
+    return {"thinking": {"type": thinking}}
+
+
 def has_llm(settings: Settings) -> bool:
     return bool(settings.deepseek_api_key and settings.deepseek_api_key.strip())
 
@@ -17,4 +24,5 @@ def make_chat_model(settings: Settings, streaming: bool = False):
         temperature=0.2,
         streaming=streaming,
         timeout=settings.llm_timeout_seconds,
+        extra_body=deepseek_extra_body(settings),
     )

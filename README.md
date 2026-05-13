@@ -33,10 +33,13 @@ uvicorn app.main:app --reload --port 8000
 DEEPSEEK_API_KEY=你的 DeepSeek API Key
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-v4-pro
+DEEPSEEK_THINKING=disabled
 
 # frontend/.env.template 复制为 frontend/.env 后可按需修改
 VITE_API_BASE=http://localhost:8000
 ```
+
+`DEEPSEEK_THINKING` 默认保持 `disabled`。DeepSeek V4 Pro 默认会开启 thinking mode；在 Agent 工具调用场景中，如果客户端没有把 `reasoning_content` 原样回传，DeepSeek API 会返回 400。当前项目使用 LangChain Agent 工具调用，为了兼容稳定性默认关闭 thinking mode。
 
 前端：
 

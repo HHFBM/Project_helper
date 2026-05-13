@@ -85,7 +85,7 @@ async def stream_answer(project: ProjectRecord, question: str, settings: Setting
             result = await asyncio.to_thread(agent.invoke, {"messages": [HumanMessage(content=question)]})
             content = result["messages"][-1].content
         except Exception as exc:
-            content = f"Agent 调用失败，已降级到本地搜索。错误：{exc}\n\n" + local_answer(root, question)
+            content = f"Agent 调用失败，已切换到本地搜索。错误：{exc}\n\n" + local_answer(root, question, api_configured=True)
     else:
         content = local_answer(root, question)
 
@@ -94,20 +94,26 @@ async def stream_answer(project: ProjectRecord, question: str, settings: Setting
         await asyncio.sleep(0.01)
 
 
-def local_answer(root: Path, question: str) -> str:
+def local_answer(root: Path, question: str, api_configured: bool = False) -> str:
+    intro = "当前 AI Agent 暂不可用，因此使用本地源码索引回答。" if api_configured else "我现在没有可用的 DeepSeek API Key，因此使用本地源码索引回答。"
+    footer = (
+        "AI Agent 恢复后，会结合 `list_files`、`search_code`、`read_file` 工具做更深入的源码问答。"
+        if api_configured
+        else "配置 `DEEPSEEK_API_KEY` 后，Agent 会结合 `list_files`、`search_code`、`read_file` 工具做更深入的源码问答。"
+    )
     file_list = [
         str(path.relative_to(root))
         for path in root.rglob("*")
         if path.is_file() and ".git" not in path.parts
     ][:80]
     if any(word in question.lower() for word in ["文件", "目录", "file", "tree", "structure"]):
-        return f"""我现在没有可用的 DeepSeek API Key，因此使用本地源码索引回答。
+        return f"""{intro}
 
 这个项目当前扫描到的文件包括：
 
 {chr(10).join(f"- `{item}`" for item in file_list) or "- 没有扫描到可展示文件"}
 
-配置 `DEEPSEEK_API_KEY` 后，Agent 会结合 `list_files`、`search_code`、`read_file` 工具做更深入的源码问答。
+{footer}
 """
     terms = [term for term in re.split(r"\W+", question) if len(term) >= 2][:6]
     hits: list[str] = []
@@ -125,7 +131,13 @@ def local_answer(root: Path, question: str) -> str:
             preview = "\n".join(text.splitlines()[:8])
             hits.append(f"### `{rel}`\n```text\n{preview[:800]}\n```")
     body = "\n\n".join(hits) or "没有找到明显相关的文件。"
-    return f"""我现在没有可用的 DeepSeek API Key，因此使用本地源码搜索回答。
+    intro = "当前 AI Agent 暂不可用，因此使用本地源码搜索回答。" if api_configured else "我现在没有可用的 DeepSeek API Key，因此使用本地源码搜索回答。"
+    footer = (
+        "AI Agent 恢复后，会主动调用读取文件和搜索代码工具，给出更完整的推理式回答。"
+        if api_configured
+        else "配置 `DEEPSEEK_API_KEY` 后，Agent 会主动调用读取文件和搜索代码工具，给出更完整的推理式回答。"
+    )
+    return f"""{intro}
 
 你问的是：{question}
 
@@ -133,5 +145,5 @@ def local_answer(root: Path, question: str) -> str:
 
 {body}
 
-配置 `DEEPSEEK_API_KEY` 后，Agent 会主动调用读取文件和搜索代码工具，给出更完整的推理式回答。
+{footer}
 """

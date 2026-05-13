@@ -13,6 +13,12 @@ test('analyzes a GitHub repo, renders report, streams QA, handles cache and erro
   await expect(page.getByTestId('status-pill')).toContainText('已缓存', { timeout: 90_000 })
   await expect(page.getByTestId('report-reader')).toContainText('源码学习报告')
   await expect(page.getByTestId('report-reader')).toContainText('README')
+  await expect(page.locator('.mermaid svg')).toBeVisible()
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByTestId('export-report-button').click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('octocat-Hello-World-source-report.md')
 
   await page.getByTestId('chat-tab').click()
   await page.getByTestId('question-input').fill('这个项目有哪些文件？')
@@ -21,6 +27,7 @@ test('analyzes a GitHub repo, renders report, streams QA, handles cache and erro
 
   await page.getByTestId('reset-button').click()
   await expect(page.getByTestId('report-reader')).toContainText('等待分析')
+  await expect(page.getByTestId('export-report-button')).toBeDisabled()
 
   await page.getByTestId('repo-input').fill('https://example.com/not-github')
   await page.getByTestId('analyze-button').click()
