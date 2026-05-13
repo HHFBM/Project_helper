@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { Bot, BrainCircuit, CheckCircle2, Code2, FileDown, GitBranch, Loader2, Play, RefreshCw, Search, Send, Sparkles } from 'lucide-vue-next'
+import { Activity, Bot, BrainCircuit, CheckCircle2, Code2, FileDown, GitBranch, Loader2, Play, RefreshCw, Search, Send, Sparkles, TerminalSquare, Wrench } from 'lucide-vue-next'
 import { marked } from 'marked'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
@@ -25,6 +25,7 @@ const question = ref('')
 const answer = ref('')
 const asking = ref(false)
 const activeTab = ref('report')
+const traceItems = ref([])
 let mermaidApi = null
 
 hljs.registerLanguage('bash', bash)
@@ -125,6 +126,13 @@ async function analyze() {
   report.value = ''
   answer.value = ''
   progress.value = [{ step: 'submit', message: '已提交分析任务' }]
+  traceItems.value = []
+  appendTrace('trace', {
+    kind: 'analysis',
+    phase: 'submit',
+    title: '提交分析任务',
+    detail: repoUrl.value.trim()
+  })
 
   try {
     const response = await fetch(`${API_BASE}/api/analyze`, {
@@ -151,6 +159,9 @@ function connectProgress(id) {
   source.addEventListener('progress', event => {
     const data = JSON.parse(event.data)
     progress.value.push(data)
+  })
+  source.addEventListener('trace', event => {
+    appendTrace('trace', JSON.parse(event.data))
   })
   source.addEventListener('done', event => {
     const data = JSON.parse(event.data)
@@ -210,6 +221,12 @@ function finishAnalysis(markdown) {
   if (!progress.value.some(item => item.step === 'done')) {
     progress.value.push({ step: 'done', message: '分析完成，报告已缓存' })
   }
+  appendTrace('trace', {
+    kind: 'analysis',
+    phase: 'done',
+    title: '分析流程结束',
+    detail: '报告已进入阅读区，可继续进行源码问答或导出 Markdown。'
+  })
 }
 
 function exportReport() {
@@ -242,6 +259,12 @@ async function askQuestion() {
   asking.value = true
   answer.value = ''
   activeTab.value = 'chat'
+  appendTrace('trace', {
+    kind: 'qa',
+    phase: 'question',
+    title: '提交源码问答',
+    detail: question.value.trim()
+  })
   try {
     const response = await fetch(`${API_BASE}/api/projects/${projectId.value}/ask`, {
       method: 'POST',
@@ -260,13 +283,17 @@ async function askQuestion() {
       buffer += decoder.decode(value, { stream: true })
       const events = buffer.split('\n\n')
       buffer = events.pop() || ''
-      for (const event of events) {
-        const line = event.split('\n').find(item => item.startsWith('data: '))
-        if (!line) continue
-        const data = JSON.parse(line.slice(6))
+      for (const block of events) {
+        const parsed = parseSseBlock(block)
+        if (!parsed) continue
+        const { event, data } = parsed
         if (data.chunk) {
           answer.value += data.chunk
           await nextTick()
+          continue
+        }
+        if (['trace', 'tool_call', 'tool_result'].includes(event)) {
+          appendTrace(event, data)
         }
       }
     }
@@ -283,7 +310,50 @@ function resetWorkspace() {
   report.value = ''
   answer.value = ''
   progress.value = []
+  traceItems.value = []
   error.value = ''
+}
+
+function parseSseBlock(block) {
+  let event = 'message'
+  const dataLines = []
+  for (const line of block.split('\n')) {
+    if (line.startsWith('event: ')) event = line.slice(7).trim()
+    if (line.startsWith('data: ')) dataLines.push(line.slice(6))
+  }
+  if (!dataLines.length) return null
+  return { event, data: JSON.parse(dataLines.join('\n')) }
+}
+
+function appendTrace(event, data) {
+  traceItems.value.push({
+    event,
+    kind: data.kind || 'analysis',
+    phase: data.phase || event,
+    title: traceTitle(event, data),
+    detail: traceDetail(event, data),
+    meta: data.meta || {},
+    args: data.args || {},
+    preview: data.preview || '',
+    time: new Date().toLocaleTimeString('zh-CN', { hour12: false })
+  })
+}
+
+function traceTitle(event, data) {
+  if (event === 'tool_call') return `调用工具：${data.tool}`
+  if (event === 'tool_result') return `工具返回：${data.tool}`
+  return data.title || data.phase || '执行步骤'
+}
+
+function traceDetail(event, data) {
+  if (event === 'tool_call') return JSON.stringify(data.args || {}, null, 2)
+  if (event === 'tool_result') return data.summary || data.preview || ''
+  return data.detail || ''
+}
+
+function traceMetaText(item) {
+  const metaText = Object.keys(item.meta || {}).length ? JSON.stringify(item.meta, null, 2) : ''
+  return [metaText, item.preview].filter(Boolean).join('\n\n')
 }
 </script>
 
@@ -350,6 +420,7 @@ function resetWorkspace() {
         <div class="tab-row">
           <button data-testid="report-tab" :class="{ active: activeTab === 'report' }" @click="activeTab = 'report'"><Code2 :size="16" /> 分析报告</button>
           <button data-testid="chat-tab" :class="{ active: activeTab === 'chat' }" @click="activeTab = 'chat'"><Bot :size="16" /> 源码问答</button>
+          <button data-testid="trace-tab" :class="{ active: activeTab === 'trace' }" @click="activeTab = 'trace'"><Activity :size="16" /> 分析轨迹</button>
         </div>
         <button class="export-button" data-testid="export-report-button" :disabled="!canExportReport" @click="exportReport">
           <FileDown :size="16" />
@@ -369,6 +440,33 @@ function resetWorkspace() {
             <Send v-else :size="18" />
           </button>
         </form>
+      </div>
+
+      <div v-show="activeTab === 'trace'" data-testid="trace-panel" class="trace-layout">
+        <div class="trace-header">
+          <div>
+            <p class="eyebrow">Execution trace</p>
+            <h3>报告生成与源码问答轨迹</h3>
+          </div>
+          <span>{{ traceItems.length }} steps</span>
+        </div>
+        <div class="trace-stream">
+          <div v-if="!traceItems.length" class="trace-empty">开始分析或提问后，这里会展示克隆、扫描、Prompt 构建、模型调用和工具读取过程。</div>
+          <article v-for="(item, index) in traceItems" :key="`${item.time}-${index}`" class="trace-item" :class="[item.kind, item.event]">
+            <div class="trace-icon">
+              <Wrench v-if="item.event.startsWith('tool')" :size="17" />
+              <TerminalSquare v-else :size="17" />
+            </div>
+            <div class="trace-body">
+              <div class="trace-line">
+                <strong>{{ item.title }}</strong>
+                <span>{{ item.time }}</span>
+              </div>
+              <p v-if="item.detail">{{ item.detail }}</p>
+              <pre v-if="traceMetaText(item)"><code>{{ traceMetaText(item) }}</code></pre>
+            </div>
+          </article>
+        </div>
       </div>
     </section>
   </main>

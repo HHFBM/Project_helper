@@ -219,7 +219,7 @@ flowchart TD
 
 
 def profile_to_prompt(repo_url: str, profile: ProjectProfile) -> str:
-    snippet_text = json.dumps(profile.snippets[:25], ensure_ascii=False)
+    snippet_text = json.dumps(compact_snippets(profile.snippets), ensure_ascii=False)
     return f"""请用中文为开源项目生成一份傻子也能懂、但工程上准确的源码学习报告。
 
 仓库：{repo_url}
@@ -239,3 +239,20 @@ def profile_to_prompt(repo_url: str, profile: ProjectProfile) -> str:
 必须包含一个 `mermaid` 代码块，用 flowchart TD 描述“从用户输入仓库到生成报告，再到源码问答”的流程。
 请解释每个模块“做什么、为什么存在、初学者怎么读”，避免空泛套话。
 """
+
+
+def compact_snippets(snippets: list[dict[str, str]], max_files: int = 25, per_file_chars: int = 1800, total_chars: int = 42000) -> list[dict[str, str]]:
+    compacted: list[dict[str, str]] = []
+    used = 0
+    for item in snippets[:max_files]:
+        path = item["path"]
+        content = item["content"].strip()
+        remaining = total_chars - used
+        if remaining <= 0:
+            break
+        clipped = content[: min(per_file_chars, remaining)]
+        used += len(clipped)
+        if len(content) > len(clipped):
+            clipped = f"{clipped}\n...<truncated>"
+        compacted.append({"path": path, "content": clipped})
+    return compacted

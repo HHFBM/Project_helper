@@ -24,5 +24,6 @@ def make_chat_model(settings: Settings, streaming: bool = False):
         temperature=0.2,
         streaming=streaming,
         timeout=settings.llm_timeout_seconds,
+        max_tokens=settings.max_output_tokens,
         extra_body=deepseek_extra_body(settings),
     )

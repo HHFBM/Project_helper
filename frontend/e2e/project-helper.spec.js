@@ -14,6 +14,9 @@ test('analyzes a GitHub repo, renders report, streams QA, handles cache and erro
   await expect(page.getByTestId('report-reader')).toContainText('源码学习报告')
   await expect(page.getByTestId('report-reader')).toContainText('README')
   await expect(page.locator('.mermaid svg')).toBeVisible()
+  await page.getByTestId('trace-tab').click()
+  await expect(page.getByTestId('trace-panel')).toContainText('源码画像完成')
+  await expect(page.getByTestId('trace-panel')).toContainText('报告已写入缓存')
 
   const downloadPromise = page.waitForEvent('download')
   await page.getByTestId('export-report-button').click()
@@ -24,6 +27,9 @@ test('analyzes a GitHub repo, renders report, streams QA, handles cache and erro
   await page.getByTestId('question-input').fill('这个项目有哪些文件？')
   await page.getByTestId('ask-button').click()
   await expect(page.getByTestId('answer-reader')).toContainText('README', { timeout: 30_000 })
+  await page.getByTestId('trace-tab').click()
+  await expect(page.getByTestId('trace-panel')).toContainText('调用工具：list_files')
+  await expect(page.getByTestId('trace-panel')).toContainText('工具返回：list_files')
 
   await page.getByTestId('reset-button').click()
   await expect(page.getByTestId('report-reader')).toContainText('等待分析')

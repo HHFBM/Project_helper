@@ -9,7 +9,7 @@ from pydantic import BaseModel, HttpUrl
 from app.core.config import Settings, get_settings
 from app.services.progress import progress_hub
 from app.services.project_service import ProjectService
-from app.services.qa_agent import stream_answer
+from app.services.qa_agent import stream_answer_events
 from app.services.storage import Storage
 
 
@@ -72,8 +72,9 @@ async def ask(project_id: int, payload: QuestionRequest, storage: Storage = Depe
         raise HTTPException(status_code=404, detail="项目不存在")
 
     async def event_stream():
-        async for chunk in stream_answer(project, payload.question, settings):
-            yield f"data: {json.dumps({'chunk': chunk}, ensure_ascii=False)}\n\n"
+        async for item in stream_answer_events(project, payload.question, settings):
+            event_name = item["event"]
+            yield f"event: {event_name}\ndata: {json.dumps(item['data'], ensure_ascii=False)}\n\n"
         yield f"event: done\ndata: {json.dumps({'ok': True})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")

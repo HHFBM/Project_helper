@@ -14,8 +14,14 @@ class Settings(BaseSettings):
     deepseek_model: str = "deepseek-v4-pro"
     deepseek_thinking: str = "disabled"
     llm_timeout_seconds: float = 45
+    report_section_timeout_seconds: float = 45
+    report_section_concurrency: int = 4
     max_scan_files: int = 260
     max_file_chars: int = 12000
+    max_prompt_chars: int = 18000
+    max_context_files: int = 8
+    max_output_tokens: int = 4096
+    large_repo_file_threshold: int = 120
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
